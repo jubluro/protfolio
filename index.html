@@ -1,1239 +1,825 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-TW">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>電鍍價格計算機</title>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>股票投資告示板</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Noto+Sans+TC:wght@300;400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <style>
-  * { box-sizing: border-box; }
-  body {
-    font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
-    background: #f4f5f7;
-    color: #222;
-    max-width: 560px;
-    margin: 40px auto;
-    padding: 0 16px;
-  }
-  h1 { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
-  p.sub { color: #666; font-size: 14px; margin-top: 0; margin-bottom: 20px; }
+:root {
+  --bg:     #07080c;
+  --bg1:    #0d0f18;
+  --bg2:    #141825;
+  --line:   rgba(255,255,255,.055);
+  --line2:  rgba(255,255,255,.11);
+  --text:   #dde2ef;
+  --muted:  #525c76;
+  --muted2: #6e7a96;
+  --green:  #ff4f6d;
+  --green-a:rgba(255,79,109,.12);
+  --green-b:rgba(255,79,109,.22);
+  --red:    #05d48a;
+  --red-a:  rgba(5,212,138,.12);
+  --red-b:  rgba(5,212,138,.22);
+  --gold:   #f0b429;
+  --blue:   #3d9fff;
+  --bebas:  'Bebas Neue', cursive;
+  --mono:   'JetBrains Mono', monospace;
+  --sans:   'Noto Sans TC', sans-serif;
+  --r: 14px; --rs: 8px;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { min-height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); font-weight: 300; }
 
-  .tab-switch {
-    display: flex;
-    background: #e7e8eb;
-    border-radius: 10px;
-    padding: 4px;
-    margin-bottom: 12px;
-  }
-  .tab-switch button {
-    flex: 1;
-    padding: 10px 4px;
-    border: none;
-    background: transparent;
-    border-radius: 8px;
-    font-size: 14px;
-    cursor: pointer;
-    color: #555;
-  }
-  .tab-switch button.active {
-    background: #fff;
-    color: #111;
-    font-weight: 600;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-  }
+/* ── LOADING ── */
+#loading {
+  position: fixed; inset: 0; background: var(--bg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  z-index: 999; transition: opacity .6s;
+}
+#loading.hide { opacity: 0; pointer-events: none; }
+.ld-logo { font-family: var(--bebas); font-size: 72px; letter-spacing: .08em; line-height: 1; color: var(--text); }
+.ld-sub  { font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: .22em; text-transform: uppercase; margin-top: 6px; }
+.ld-bar-wrap { width: 200px; height: 2px; background: var(--line2); border-radius: 2px; margin-top: 40px; overflow: hidden; }
+.ld-bar { height: 100%; background: linear-gradient(90deg, var(--green), var(--blue)); border-radius: 2px; animation: ldbar 1.6s ease-in-out infinite; }
+@keyframes ldbar { 0% { width: 0%; margin-left: 0; } 60% { width: 80%; } 100% { width: 0%; margin-left: 100%; } }
+.ld-msg { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 14px; letter-spacing: .06em; }
 
-  .mode-switch {
-    display: flex;
-    background: #eef0f7;
-    border-radius: 10px;
-    padding: 3px;
-    margin-bottom: 20px;
-  }
-  .mode-switch button {
-    flex: 1;
-    padding: 8px 4px;
-    border: none;
-    background: transparent;
-    border-radius: 7px;
-    font-size: 13px;
-    cursor: pointer;
-    color: #556;
-  }
-  .mode-switch button.active {
-    background: #fff;
-    color: #2a4fd8;
-    font-weight: 600;
-  }
+/* ── ERROR ── */
+#error-box {
+  display: none; position: fixed; inset: 0; background: var(--bg);
+  flex-direction: column; align-items: center; justify-content: center;
+  gap: 16px; padding: 32px; text-align: center;
+}
+.err-icon  { font-size: 48px; }
+.err-title { font-family: var(--bebas); font-size: 32px; color: var(--red); letter-spacing: .08em; }
+.err-msg   { font-family: var(--mono); font-size: 12px; color: var(--muted2); line-height: 1.8; max-width: 440px; }
+.err-hint  {
+  background: var(--bg2); border: 1px solid var(--line2); border-radius: var(--rs);
+  padding: 14px 18px; font-family: var(--mono); font-size: 11px; color: var(--muted);
+  line-height: 1.9; max-width: 440px; text-align: left;
+}
+.err-hint strong { color: var(--gold); }
+.retry-btn {
+  padding: 10px 24px; background: var(--green-a); border: 1px solid var(--green-b);
+  border-radius: var(--rs); font-family: var(--mono); font-size: 12px; color: var(--green);
+  cursor: pointer; letter-spacing: .06em; transition: all .15s;
+}
+.retry-btn:hover { background: var(--green-b); }
 
-  .fixed-profit-input-btn.active {
-    background: #2a4fd8 !important;
-    color: #fff !important;
-    border-color: #2a4fd8 !important;
-    font-weight: 600;
-  }
+/* ── APP ── */
+#app { display: none; min-height: 100vh; }
 
-  .card {
-    background: #fff;
-    border-radius: 12px;
-    padding: 24px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-  }
+/* ── TOPBAR ── */
+.topbar {
+  position: sticky; top: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 32px; height: 56px;
+  background: rgba(7,8,12,.88); border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+}
+.brand { font-family: var(--bebas); font-size: 22px; letter-spacing: .14em; display: flex; align-items: center; gap: 10px; }
+.bdot {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--green);
+  box-shadow: 0 0 8px var(--green); animation: glow 2.4s ease-in-out infinite;
+}
+@keyframes glow { 0%,100% { opacity:.5; box-shadow:0 0 4px var(--green); } 50% { opacity:1; box-shadow:0 0 14px var(--green); } }
+.tmeta { display: flex; align-items: center; gap: 12px; }
+.mtag { font-family: var(--mono); font-size: 10px; color: var(--muted); background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; letter-spacing: .05em; }
+.mtag span { color: var(--muted2); }
+.rbtn {
+  height: 30px; padding: 0 14px; background: transparent; border: 1px solid var(--line2);
+  border-radius: 6px; font-family: var(--mono); font-size: 10px; color: var(--muted2);
+  cursor: pointer; letter-spacing: .05em; transition: all .15s;
+  display: flex; align-items: center; gap: 6px;
+}
+.rbtn:hover { border-color: rgba(5,212,138,.4); color: var(--green); }
+.rbtn.sp svg { animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 
-  .field { margin-bottom: 16px; }
-  .field label {
-    display: block;
-    font-size: 13px;
-    color: #555;
-    margin-bottom: 6px;
-  }
-  .field input, .field select {
-    width: 100%;
-    padding: 10px 12px;
-    font-size: 15px;
-    border: 1px solid #d5d7dc;
-    border-radius: 8px;
-    outline: none;
-    background: #fff;
-  }
-  .field input:focus, .field select:focus { border-color: #4a7dff; }
+/* ── BODY ── */
+.body { padding: 24px 32px 72px; max-width: 1440px; margin: 0 auto; }
 
-  .hint { font-size: 12px; color: #999; margin-top: 4px; }
+/* ── KPI ── */
+.kpi-strip { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 20px; }
+.kpi {
+  background: var(--bg1); border: 1px solid var(--line); border-radius: var(--r);
+  padding: 18px 20px; position: relative; overflow: hidden;
+  transition: border-color .2s, transform .15s;
+}
+.kpi:hover { border-color: var(--line2); transform: translateY(-1px); }
+.kacc { position: absolute; top: 0; left: 0; right: 0; height: 2px; }
+.klbl { font-family: var(--mono); font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: .14em; margin-bottom: 10px; }
+.kval { font-family: var(--bebas); font-size: 30px; letter-spacing: .03em; line-height: 1; transition: color .3s; }
+.kfoot { font-family: var(--mono); font-size: 10px; margin-top: 5px; }
 
-  .result-box {
-    margin-top: 24px;
-    padding: 18px;
-    background: #f0f4ff;
-    border-radius: 10px;
-    text-align: center;
+/* ── COLORS ── */
+.cg  { color: var(--green); }
+.cr  { color: var(--red); }
+.cgo { color: var(--gold); }
+.cw  { color: var(--text); }
+.cm  { color: var(--muted); }
+
+/* ── GRID ── */
+.row { display: grid; gap: 12px; margin-bottom: 12px; }
+.r3  { grid-template-columns: 1.8fr 1fr 1fr; }
+.r2  { grid-template-columns: 1fr 1fr; }
+.panel { background: var(--bg1); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; transition: border-color .2s; }
+.panel:hover { border-color: var(--line2); }
+.ph { padding: 13px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; }
+.pht { font-family: var(--mono); font-size: 9px; text-transform: uppercase; letter-spacing: .13em; color: var(--muted); }
+.phb { font-family: var(--mono); font-size: 10px; color: var(--muted2); background: var(--bg2); border: 1px solid var(--line); padding: 2px 8px; border-radius: 4px; }
+.pb { padding: 18px; }
+
+/* ── DONUT ── */
+.dlayout { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.drel { position: relative; width: 140px; height: 140px; flex-shrink: 0; }
+.dcenter { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+.dcv { font-family: var(--bebas); font-size: 20px; color: var(--text); line-height: 1; }
+.dcl { font-family: var(--mono); font-size: 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; margin-top: 3px; }
+.legend { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; }
+.li { display: flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 10px; color: var(--muted2); min-width: 0; }
+.ld { width: 7px; height: 7px; border-radius: 2px; flex-shrink: 0; }
+.ln { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp { color: var(--text); flex-shrink: 0; }
+
+/* ── RANK ── */
+.rcols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.rsl { font-family: var(--mono); font-size: 9px; text-transform: uppercase; letter-spacing: .12em; margin-bottom: 8px; }
+.rlist { display: flex; flex-direction: column; gap: 5px; }
+.ri { display: flex; align-items: center; gap: 9px; padding: 8px 11px; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--rs); }
+.rn { font-family: var(--bebas); font-size: 16px; color: var(--muted); width: 14px; text-align: center; flex-shrink: 0; }
+.rinfo { flex: 1; min-width: 0; }
+.rname { font-size: 11px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rcode { font-family: var(--mono); font-size: 9px; color: var(--muted); }
+.rval  { font-family: var(--mono); font-size: 11px; text-align: right; flex-shrink: 0; line-height: 1.6; }
+
+/* ── TABLE ── */
+.tscroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+thead th {
+  font-family: var(--mono); font-size: 9px; text-transform: uppercase; letter-spacing: .1em;
+  color: var(--muted); padding: 10px 14px; text-align: right;
+  border-bottom: 1px solid var(--line); background: var(--bg2); white-space: nowrap; font-weight: 400;
+}
+thead th:first-child, thead th:nth-child(2) { text-align: left; }
+tbody tr { border-bottom: 1px solid var(--line); transition: background .1s; }
+tbody tr:last-child { border: none; }
+tbody tr:hover { background: rgba(255,255,255,.025); }
+td { padding: 11px 14px; font-family: var(--mono); font-size: 12px; text-align: right; white-space: nowrap; color: var(--text); }
+td:first-child  { text-align: left; font-size: 13px; font-weight: 500; }
+td:nth-child(2) { text-align: left; color: var(--muted2); font-size: 11px; }
+.pill { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 10px; font-family: var(--mono); }
+.pg { background: var(--green-a); color: var(--green); border: 1px solid var(--green-b); }
+.pr { background: var(--red-a);   color: var(--red);   border: 1px solid var(--red-b); }
+
+/* ── 個股卡片 ── */
+.scard {
+  background: var(--bg1); border: 1px solid var(--line);
+  border-radius: var(--r); padding: 14px 16px;
+  transition: border-color .2s, transform .15s; cursor: default;
+  position: relative; overflow: hidden;
+}
+.scard:hover { border-color: var(--line2); transform: translateY(-2px); }
+.scard-top { position: absolute; top: 0; left: 0; right: 0; height: 2px; }
+.scard-name { font-size: 13px; font-weight: 500; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scard-code { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-bottom: 12px; }
+.scard-price { font-family: var(--bebas); font-size: 26px; letter-spacing: .04em; line-height: 1; margin-bottom: 4px; }
+.scard-change { font-family: var(--mono); font-size: 11px; margin-bottom: 10px; }
+.scard-divider { height: 1px; background: var(--line); margin-bottom: 10px; }
+.scard-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.scard-label { font-family: var(--mono); font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.scard-val { font-family: var(--mono); font-size: 12px; font-weight: 500; }
+
+
+@keyframes fadeUp { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+.kpi:nth-child(1) { animation: fadeUp .5s ease .04s both; }
+.kpi:nth-child(2) { animation: fadeUp .5s ease .09s both; }
+.kpi:nth-child(3) { animation: fadeUp .5s ease .14s both; }
+.kpi:nth-child(4) { animation: fadeUp .5s ease .19s both; }
+.panel { animation: fadeUp .5s ease .24s both; }
+@keyframes numflash { 0%,100% { opacity:1; } 40% { opacity:.2; } }
+.nf { animation: numflash .5s ease; }
+
+/* ── RESPONSIVE ── */
+@media (max-width: 1100px) { .r3 { grid-template-columns: 1fr; } }
+@media (max-width: 800px)  { .r2 { grid-template-columns: 1fr; } .body { padding: 16px 14px 56px; } .topbar { padding: 0 16px; } }
+
+@media (max-width: 768px) {
+  .topbar {
+    flex-wrap: wrap;
+    height: auto !important;
+    padding: 10px 16px !important;
+    gap: 8px;
   }
-  .result-box .label { font-size: 13px; color: #555; margin-bottom: 4px; }
-  .result-box .value { font-size: 30px; font-weight: 700; color: #2a4fd8; }
-  .result-box .unit { font-size: 14px; color: #667; margin-left: 4px; }
-
-  .breakdown {
-    margin-top: 14px;
-    font-size: 13px;
-    color: #666;
-    border-top: 1px dashed #d5d7dc;
-    padding-top: 10px;
-    line-height: 1.8;
-    text-align: left;
+  .tmeta { flex-wrap: wrap; gap: 6px; }
+  .mtag  { font-size: 9px; padding: 3px 8px; }
+  .rbtn  { font-size: 10px; height: 28px; }
+}
+@media (max-width: 768px) {
+  .kpi-strip {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 1px !important;
+    margin-bottom: 16px !important;
+    background: var(--line) !important;
+    border: 1px solid var(--line) !important;
+    border-radius: var(--r) !important;
+    overflow: hidden !important;
   }
-  .breakdown span.num { color: #222; font-weight: 600; }
-
-  .formula-note {
-    margin-top: 20px;
-    font-size: 12px;
-    color: #999;
-    line-height: 1.6;
+  .kpi {
+    border-radius: 0 !important;
+    border: none !important;
+    padding: 12px 16px !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    background: var(--bg1) !important;
+    transform: none !important;
+    animation: none !important;
   }
-
-  body.wide { max-width: 1100px; }
-  .view-switch { display:flex; gap:8px; margin-bottom:16px; }
-  .view-switch button { flex:1; padding:10px; border:1px solid #c9ccd3; background:#fff; border-radius:8px; font-size:15px; cursor:pointer; font-weight:600; color:#444; }
-  .view-switch button.active { background:#2a4fd8; border-color:#2a4fd8; color:#fff; }
-  .h-toolbar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; align-items:center; }
-  .h-toolbar input, .h-toolbar select { padding:8px 10px; border:1px solid #c9ccd3; border-radius:6px; font-size:14px; }
-  .h-toolbar button { padding:8px 14px; border:none; border-radius:6px; background:#2a4fd8; color:#fff; cursor:pointer; font-size:14px; font-weight:600; }
-  .h-wrap { overflow-x:auto; background:#fff; border-radius:10px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
-  table.h-table { border-collapse:collapse; width:100%; font-size:13px; white-space:nowrap; }
-  table.h-table th { background:#eef0f4; text-align:left; padding:8px 10px; position:sticky; top:0; cursor:pointer; user-select:none; }
-  table.h-table td { padding:8px 10px; border-top:1px solid #eceef2; }
-  table.h-table tr.h-row:hover { background:#f6f8ff; cursor:pointer; }
-  table.h-table td.num { text-align:right; font-variant-numeric:tabular-nums; }
-  .h-detail { white-space:pre-wrap; background:#fafbfc; padding:12px 16px; font-size:13px; line-height:1.6; color:#333; }
-  #historyStatus { font-size:13px; color:#666; margin:8px 0; }
+  .kpi:hover { transform: none !important; }
+  .kacc { display: none !important; }
+  .klbl {
+    font-size: 11px !important;
+    margin-bottom: 0 !important;
+    letter-spacing: .06em !important;
+    color: var(--muted2) !important;
+  }
+  .kval {
+    font-size: 18px !important;
+    letter-spacing: .02em !important;
+    text-align: right !important;
+  }
+  .kfoot {
+    display: none !important;
+  }
+  .rcols { grid-template-columns: 1fr; }
+}
 </style>
 </head>
 <body>
 
-  <h1>電鍍價格計算機</h1>
-  <p class="sub">輸入參數，自動計算電鍍報價</p>
+<!-- LOADING -->
+<div id="loading">
+  <div class="ld-logo">PORTFOLIO</div>
+  <div class="ld-sub">股票投資告示板</div>
+  <div class="ld-bar-wrap"><div class="ld-bar"></div></div>
+  <div class="ld-msg">讀取 Google Sheets 最新資料中...</div>
+</div>
 
-  <div class="view-switch">
-    <button id="viewCalcBtn" class="active" onclick="setView('calc')">計算報價</button>
-    <button id="viewHistBtn" onclick="setView('history')">歷史報價</button>
+<!-- ERROR -->
+<div id="error-box">
+  <div class="err-icon">⚠️</div>
+  <div class="err-title">讀取失敗</div>
+  <div class="err-msg" id="errMsg">無法連線至 Google Sheets</div>
+  <div class="err-hint">
+    請確認 Google Sheets 已開放共用：<br>
+    <strong>共用 → 一般存取 → 知道連結的任何人 → 檢視者</strong><br><br>
+    設定完成後點「重試」即可
+  </div>
+  <button class="retry-btn" onclick="location.reload()">⟳ 重試</button>
+</div>
+
+<!-- APP -->
+<div id="app">
+
+  <!-- TOPBAR -->
+  <div class="topbar">
+    <div class="brand">
+      <div class="bdot"></div>
+      PORTFOLIO
+    </div>
+    <div class="tmeta">
+      <div class="mtag">更新於 <span id="updAt">—</span></div>
+      <div class="mtag" id="price-status" style="color:var(--muted)">股價載入中...</div>
+      <button class="rbtn" id="rbtn" onclick="fetchData()">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <polyline points="1 4 1 10 7 10"/>
+          <path d="M3.51 15a9 9 0 102.13-9.36L1 10"/>
+        </svg>
+        重新整理
+      </button>
+    </div>
   </div>
 
-  <div id="calcView">
+  <div class="body">
 
-  <div class="card" style="margin-bottom: 12px;">
-    <div class="field" style="margin-bottom: 12px;">
-      <label for="customerName">客戶名稱</label>
-      <input type="text" id="customerName" list="customerList" placeholder="請輸入或選擇客戶名稱">
-      <datalist id="customerList"></datalist>
-    </div>
-    <div class="field" style="margin-bottom: 0;">
-      <label for="partNumber">料號</label>
-      <input type="text" id="partNumber" placeholder="請輸入料號">
-    </div>
-  </div>
-
-  <div class="tab-switch">
-    <button id="tabContinuous" class="active" onclick="setType('continuous')">連續鍍</button>
-    <button id="tabHanging" onclick="setType('hanging')">掛鍍</button>
-    <button id="tabBarrel" onclick="setType('barrel')">滾鍍</button>
-  </div>
-
-  <div class="mode-switch" id="continuousSubModeSwitch" style="display:none;">
-    <button id="btnSubArea" class="active" onclick="setContinuousSubMode('area')">一般面積</button>
-    <button id="btnSubSheet" onclick="setContinuousSubMode('sheet')">板材電鍍</button>
-  </div>
-
-  <div class="mode-switch" id="hangingPricingSwitch" style="display:none;">
-    <button id="btnHangingStandard" class="active" onclick="setHangingPricingMode('standard')">標準報價</button>
-    <button id="btnHangingMultiplier" onclick="setHangingPricingMode('multiplier')">倍率×折扣報價</button>
-  </div>
-
-  <div class="mode-switch" id="mode-switch-profit">
-    <button id="btnFixed" class="active" onclick="setProfitMode('fixed')">獲利金額（固定金額）</button>
-    <button id="btnPercent" onclick="setProfitMode('percent')">獲利百分比</button>
-  </div>
-
-  <div class="card">
-
-    <div class="field" id="singleThicknessField">
-      <label for="thickness">鍍金厚度</label>
-      <input type="number" id="thickness" placeholder="請輸入鍍金厚度" step="any">
-    </div>
-
-    <div id="dualThicknessFields" style="display:none;">
-      <div id="thicknessRowsContainer"></div>
-      <button type="button" onclick="addThicknessRow()" style="width:100%; padding:9px; margin-bottom:8px; border:1px dashed #b7bdd0; border-radius:8px; background:#f7f8fb; color:#4a5573; font-size:13px; cursor:pointer;">+ 新增鍍金厚度</button>
-      <div class="hint" style="margin-bottom: 16px;">在下方各面積欄位選擇要套用哪一種鍍金厚度</div>
-    </div>
-
-    <!-- 連續鍍 / 掛鍍 共用欄位：表面積動態新增 -->
-    <div id="areaFieldWrap">
-      <div id="areaRowsContainer"></div>
-      <button type="button" onclick="addAreaRow('areaRowsContainer')" style="width:100%; padding:9px; margin-bottom:16px; border:1px dashed #b7bdd0; border-radius:8px; background:#f7f8fb; color:#4a5573; font-size:13px; cursor:pointer;">+ 新增面積</button>
-    </div>
-
-    <!-- 連續鍍：板材電鍍專用欄位 -->
-    <div id="sheetFields" style="display:none;">
-      <div class="field">
-        <label for="sheetMaterial">材料</label>
-        <select id="sheetMaterial" onchange="onSheetMaterialChange()">
-          <option value="8.96">銅（密度 8.96 g/cm³）</option>
-          <option value="2.70">鋁（密度 2.70 g/cm³）</option>
-          <option value="7.87">鐵（密度 7.87 g/cm³）</option>
-          <option value="7.93">不鏽鋼（密度 7.93 g/cm³）</option>
-          <option value="8.25">C1720（密度 8.25 g/cm³）</option>
-          <option value="7.93">SUS304（密度 7.93 g/cm³）</option>
-          <option value="8.00">SUS316（密度 8.00 g/cm³）</option>
-          <option value="8.53">C2680（密度 8.53 g/cm³）</option>
-          <option value="8.86">C5210（密度 8.86 g/cm³）</option>
-          <option value="custom">自訂密度...</option>
-        </select>
+    <!-- KPI ROW -->
+    <div class="kpi-strip" style="grid-template-columns:repeat(6,1fr)">
+      <div class="kpi">
+        <div class="kacc" style="background:linear-gradient(90deg,var(--blue),transparent)"></div>
+        <div class="klbl">總投資額</div>
+        <div class="kval cw" id="k-cost">—</div>
+        <div class="kfoot cm" id="k-cnt">— 檔持股</div>
       </div>
-      <div class="field" id="sheetCustomDensityField" style="display:none;">
-        <label for="sheetCustomDensity">自訂密度 (g/cm³)</label>
-        <input type="number" id="sheetCustomDensity" placeholder="請輸入密度" step="any">
+      <div class="kpi">
+        <div class="kacc" style="background:linear-gradient(90deg,var(--gold),transparent)"></div>
+        <div class="klbl">目前市值</div>
+        <div class="kval cgo" id="k-val">—</div>
+        <div class="kfoot cm" id="k-vd">—</div>
       </div>
-      <div class="field" style="display:flex; gap:8px;">
-        <div style="flex:1;">
-          <label for="sheetWidth">料寬 (mm)</label>
-          <input type="number" id="sheetWidth" placeholder="料寬" step="any">
-        </div>
-        <div style="flex:1;">
-          <label for="sheetThickness">板厚 (mm)</label>
-          <input type="number" id="sheetThickness" placeholder="板厚" step="any">
-        </div>
+      <div class="kpi">
+        <div class="kacc" id="pacc"></div>
+        <div class="klbl">總損益</div>
+        <div class="kval" id="k-pnl">—</div>
+        <div class="kfoot" id="k-ps">—</div>
       </div>
-      <div class="hint" id="metersPerKgHint" style="margin-bottom:16px;"></div>
-
-      <div id="sheetRowsContainer"></div>
-      <button type="button" onclick="addSheetRow()" style="width:100%; padding:9px; margin-bottom:16px; border:1px dashed #b7bdd0; border-radius:8px; background:#f7f8fb; color:#4a5573; font-size:13px; cursor:pointer;">+ 新增面積</button>
-
-      <div class="hint" id="sheetGoldConsumptionHint" style="margin-bottom:16px;"></div>
-    </div>
-
-    <!-- 滾鍍專用欄位 -->
-    <div id="barrelFields" style="display:none;">
-      <div class="field">
-        <label for="material">材料</label>
-        <select id="material" onchange="onMaterialChange()">
-          <option value="8.96">銅（密度 8.96 g/cm³）</option>
-          <option value="2.70">鋁（密度 2.70 g/cm³）</option>
-          <option value="7.87">鐵（密度 7.87 g/cm³）</option>
-          <option value="7.93">不鏽鋼（密度 7.93 g/cm³）</option>
-          <option value="8.25">C1720（密度 8.25 g/cm³）</option>
-          <option value="7.93">SUS304（密度 7.93 g/cm³）</option>
-          <option value="8.00">SUS316（密度 8.00 g/cm³）</option>
-          <option value="8.53">C2680（密度 8.53 g/cm³）</option>
-          <option value="8.86">C5210（密度 8.86 g/cm³）</option>
-          <option value="custom">自訂密度...</option>
-        </select>
+      <div class="kpi">
+        <div class="kacc" id="racc"></div>
+        <div class="klbl">整體報酬率</div>
+        <div class="kval" id="k-roi">—</div>
+        <div class="kfoot cm">含所有持股加權</div>
       </div>
-      <div class="field" id="customDensityField" style="display:none;">
-        <label for="customDensity">自訂密度 (g/cm³)</label>
-        <input type="number" id="customDensity" placeholder="請輸入密度" step="any">
+      <div class="kpi">
+        <div class="kacc" style="background:linear-gradient(90deg,#a78bfa,transparent)"></div>
+        <div class="klbl">年化股利收入</div>
+        <div class="kval" id="k-divamt" style="color:#a78bfa">—</div>
+        <div class="kfoot cm" id="k-divamt-sub">撈取中...</div>
       </div>
-      <div class="field">
-        <label for="volume">單件體積 (mm³)</label>
-        <input type="number" id="volume" placeholder="請輸入單件體積" step="any">
-        <div class="hint" id="weightHint"></div>
-      </div>
-      <div id="areaPcsRowsContainer"></div>
-      <button type="button" onclick="addAreaRow('areaPcsRowsContainer')" style="width:100%; padding:9px; margin-bottom:16px; border:1px dashed #b7bdd0; border-radius:8px; background:#f7f8fb; color:#4a5573; font-size:13px; cursor:pointer;">+ 新增面積</button>
-      <div class="field">
-        <label for="hourlyLaborBarrel">每小時人工</label>
-        <input type="number" id="hourlyLaborBarrel" value="3000" step="any">
-      </div>
-      <div class="field">
-        <label for="barrelsPerHour">每小時幾籠</label>
-        <input type="number" id="barrelsPerHour" placeholder="請輸入每小時幾籠" step="any">
-        <div class="hint" id="barrelLaborCalcHint"></div>
+      <div class="kpi">
+        <div class="kacc" style="background:linear-gradient(90deg,#a78bfa,transparent)"></div>
+        <div class="klbl">股利報酬率</div>
+        <div class="kval" id="k-divy" style="color:#a78bfa">—</div>
+        <div class="kfoot cm">年化股利 ÷ 總投資額</div>
       </div>
     </div>
 
-    <div class="field">
-      <label for="goldPrice">金鹽價格</label>
-      <input type="number" id="goldPrice" placeholder="請輸入金鹽價格" step="any">
-    </div>
-
-    <!-- 連續鍍：人工成本改由公式計算 -->
-    <div id="continuousLaborFields" style="display:none;">
-      <div class="field">
-        <label for="hourlyLabor">每小時人工</label>
-        <input type="number" id="hourlyLabor" value="3000" step="any">
-      </div>
-      <div class="field">
-        <label for="rpm">轉速</label>
-        <input type="number" id="rpm" placeholder="請輸入轉速" step="any">
-      </div>
-      <div class="field" id="pitchFieldWrap">
-        <label for="pitch">pitch</label>
-        <input type="number" id="pitch" placeholder="請輸入 pitch" step="any">
-        <div class="hint" id="laborCalcHint"></div>
-      </div>
-      <div class="field" id="pitchAutoWrap" style="display:none;">
-        <label>pitch（自動帶入：一公斤幾M）</label>
-        <div class="hint" id="pitchAutoHint" style="margin-top:0;"></div>
-        <div class="hint" id="laborCalcHintSheet"></div>
-      </div>
-    </div>
-
-    <!-- 掛鍍：人工成本改由公式計算 -->
-    <div id="hangingLaborFields" style="display:none;">
-      <div class="field">
-        <label for="hourlyLaborHang">每小時人工</label>
-        <input type="number" id="hourlyLaborHang" value="3000" step="any">
-      </div>
-      <div class="field">
-        <label for="lengthDim">長</label>
-        <input type="number" id="lengthDim" placeholder="請輸入長邊尺寸" step="any">
-      </div>
-      <div class="field">
-        <label for="widthDim">短</label>
-        <input type="number" id="widthDim" placeholder="請輸入短邊尺寸" step="any">
-        <div class="hint" id="pcsPerRackHint"></div>
-      </div>
-      <div class="field">
-        <label for="racksPerHour">每小時鍍幾掛</label>
-        <input type="number" id="racksPerHour" placeholder="請輸入每小時鍍幾掛" step="any">
-      </div>
-      <div class="field">
-        <label for="racksPerBatch">每次掛數</label>
-        <input type="number" id="racksPerBatch" placeholder="請輸入每次掛數" step="any">
-        <div class="hint" id="hangLaborCalcHint"></div>
-      </div>
-    </div>
-
-    <div class="field" id="laborFieldWrap" style="display:none;">
-      <label for="labor" id="laborLabel">人工成本</label>
-      <input type="number" id="labor" placeholder="請輸入人工成本" step="any">
-    </div>
-
-    <div class="field" id="multiplierPricingFields" style="display:none;">
-      <div class="field" style="display:flex; gap:8px;">
-        <div style="flex:1;">
-          <label for="priceMultiplier">倍率</label>
-          <input type="number" id="priceMultiplier" placeholder="例如：2" step="any">
-        </div>
-        <div style="flex:1;">
-          <label for="priceDiscount">折扣</label>
-          <input type="number" id="priceDiscount" placeholder="例如：0.9 代表打9折" step="any">
+    <!-- ROW 1: donut only -->
+    <div class="row" style="grid-template-columns:1fr;margin-bottom:12px">
+      <div class="panel">
+        <div class="ph"><span class="pht">市值佔比</span></div>
+        <div class="pb">
+          <div class="dlayout">
+            <div class="drel">
+              <canvas id="cDonut" role="img" aria-label="市值佔比圓餅圖"></canvas>
+              <div class="dcenter">
+                <div class="dcv" id="dv">—</div>
+                <div class="dcl">總市值</div>
+              </div>
+            </div>
+            <div class="legend" id="leg"></div>
+          </div>
         </div>
       </div>
-      <div class="hint">報價 = 原料成本 × 倍率 × 折扣（折扣直接輸入小數，例如打9折輸入0.9）</div>
     </div>
 
-    <div class="field" id="profitFixedField">
-      <div style="display:flex; gap:8px; margin-bottom:8px;">
-        <button type="button" id="btnProfitByAmount" class="fixed-profit-input-btn active" onclick="setFixedProfitInputMode('amount')" style="flex:1; padding:8px; font-size:13px; border:1px solid #d5d7dc; border-radius:8px; background:#fff; cursor:pointer;">輸入獲利金額</button>
-        <button type="button" id="btnProfitByMargin" class="fixed-profit-input-btn" onclick="setFixedProfitInputMode('margin')" style="flex:1; padding:8px; font-size:13px; border:1px solid #d5d7dc; border-radius:8px; background:#fff; cursor:pointer;">輸入毛利率</button>
+    <!-- 個股卡片 -->
+    <div class="ph" style="margin-bottom:10px;border:none;padding:0">
+      <span class="pht">個股總覽</span>
+      <span class="phb" id="stocks-updated">—</span>
+    </div>
+    <div id="stock-cards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:16px"></div>
+
+    <!-- DIVIDEND PANEL -->
+    <div class="panel" style="margin-bottom:12px">
+      <div class="ph">
+        <span class="pht">股利資訊</span>
+        <span class="phb" id="div-status">證交所資料載入中...</span>
       </div>
-      <div id="profitAmountInputWrap">
-        <label for="profitAmount" id="profitAmountLabel">獲利金額</label>
-        <input type="number" id="profitAmount" placeholder="請輸入獲利金額" step="any">
+      <div class="tscroll">
+        <table>
+          <thead>
+            <tr>
+              <th>股票名稱</th>
+              <th>代號</th>
+              <th>股數</th>
+              <th>殖利率</th>
+              <th>每股股利 (元)</th>
+              <th>預估年化股利</th>
+              <th>股利報酬率</th>
+            </tr>
+          </thead>
+          <tbody id="div-tbody"></tbody>
+        </table>
       </div>
-      <div id="profitMarginInputWrap" style="display:none;">
-        <label for="profitMarginTarget">毛利率 (%)</label>
-        <input type="number" id="profitMarginTarget" placeholder="例如：30 代表 30%" step="any">
-        <div class="hint">毛利率 = 獲利金額 ÷ 最終報價 × 100%，系統會自動反推獲利金額</div>
+    </div>
+
+    <!-- TABLE -->
+    <div class="panel">
+      <div class="ph">
+        <span class="pht">持股明細</span>
+        <span class="phb" id="tbl-cnt">—</span>
+      </div>
+      <div class="tscroll">
+        <table>
+          <thead>
+            <tr>
+              <th>股票名稱</th>
+              <th>代號</th>
+              <th>購買價</th>
+              <th>股數</th>
+              <th>現價</th>
+              <th>今日漲跌</th>
+              <th>總投資額</th>
+              <th>市值</th>
+              <th>損益</th>
+              <th>損益%</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
       </div>
     </div>
 
-    <div class="field" id="profitPercentField" style="display:none;">
-      <label for="profitPercent">獲利百分比 (%)</label>
-      <input type="number" id="profitPercent" placeholder="例如：20 代表 20%" step="any">
-      <div class="hint">套用於「材料成本 + 人工成本」之總和</div>
-    </div>
-
-    <div class="field" id="adjustedPriceFieldWrap">
-      <label for="adjustedPrice">調整後報價</label>
-      <input type="number" id="adjustedPrice" placeholder="可手動輸入調整後的報價（選填）" step="any">
-    </div>
-
-    <div class="result-box">
-      <div class="label" id="resultLabel">最終報價</div>
-      <div><span class="value" id="finalPrice">0</span><span class="unit" id="resultUnit"></span></div>
-      <div class="breakdown" id="breakdown"></div>
-    </div>
-
-    <button id="saveBtn" onclick="saveToSheet()" style="width: 100%; margin-top: 16px; padding: 12px; font-size: 15px; border: none; border-radius: 8px; background: #2a4fd8; color: #fff; cursor: pointer; font-weight: 600;">儲存到 Google Sheet</button>
-    <div id="saveStatus" style="text-align: center; font-size: 13px; margin-top: 8px; color: #666;"></div>
-  </div>
-
-  <div class="formula-note" id="formulaNote"></div>
-  </div><!-- /calcView -->
-
-  <div id="historyView" style="display:none;">
-    <div class="h-toolbar">
-      <input type="text" id="hCustomer" list="customerList" placeholder="客戶名稱（可留空）" oninput="renderHistory()">
-      <input type="text" id="hPart" placeholder="料號（可留空）" oninput="renderHistory()">
-      <select id="hType" onchange="renderHistory()"><option value="">全部鍍法</option></select>
-      <button onclick="loadHistory()">重新讀取</button>
-    </div>
-    <div id="historyStatus"></div>
-    <div class="h-wrap"><table class="h-table"><thead id="hHead"></thead><tbody id="hBody"></tbody></table></div>
-    <div style="font-size:12px;color:#888;margin-top:8px;">點選一列可展開詳細明細；點欄位標題可排序。</div>
-  </div>
+  </div><!-- /body -->
+</div><!-- /app -->
 
 <script>
-let plateType = 'continuous'; // continuous | hanging | barrel
-let profitMode = 'fixed'; // fixed | percent
-let continuousSubMode = 'area'; // area | sheet
-let hangingPricingMode = 'standard'; // standard | multiplier
+// ── 設定：Google Sheets 發佈 CSV 連結 ────────────────────────
+const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTp7v4CsKawwWAwO-YDXx7gldUwDN5VyT-RteKqrvT7iCjEUCg-EXILeQ2hfcVcq969zEO23gbnn6dA/pub?gid=0&single=true&output=csv&cb=';
 
-const formulaNotes = {
-  continuous: '材料成本 = Σ(長×寬×幾面×套用的鍍金厚度) × 0.1 × 0.0049 × 金鹽價格 × 1.47（每組面積可分別套用厚度1或厚度2）<br>人工成本 = 每小時人工 ÷ (轉速 × 0.3 × 60 ÷ pitch)',
-  hanging: '材料成本 = Σ(長×寬×幾面) × 0.1 × 0.0049 × 金鹽價格 × 1.47 × 鍍金厚度 ÷ 1000<br>長邊數量 = floor(300÷(長+10))；短邊數量 = floor(150÷(短+10))；每掛pcs數 = 長邊數量 × 短邊數量<br>人工成本 = 每小時人工 ÷ (每掛pcs數 × 每小時鍍幾掛 × 每次掛數)',
-  barrel: '單件重量(g) = 密度 × 單件體積(mm³) ÷ 1000；pcs/kg = ceil(1000 ÷ 單件重量)（無條件進位）<br>單件材料成本 = Σ(長×寬×幾面) × 0.1 × 0.0049 × 金鹽價格 × 1.47 × 鍍金厚度 ÷ 1000<br>材料成本 = pcs/kg × 單件材料成本<br>人工成本 = 每小時人工 ÷ 每小時幾籠 ÷ pcs/kg'
-};
+// ── 調色盤 ──────────────────────────────────────────────────
+const PAL = ['#05d48a','#3d9fff','#f0b429','#ff4f6d','#9f7aea',
+             '#f97316','#22d3ee','#34d399','#818cf8','#fb923c'];
 
-const sheetFormulaNote = '密度 × 料寬(mm) × 板厚(mm) = 每米重量(g)；一公斤幾M = 1000 ÷ 每米重量（即 pitch）<br>每列材料成本 = 鍍金料寬 × 幾面 × 一公斤幾M × 0.1 × 0.0049 × 金鹽價格 × 1.47 × 套用的鍍金厚度<br>材料成本 = 加總所有列；耗金量 = 材料成本 ÷ 金鹽價格<br>人工成本 = 每小時人工 ÷ (轉速 × 0.3 × 60 ÷ 一公斤幾M)';
+// ── 格式化工具 ───────────────────────────────────────────────
+const f   = (n, d=0)  => isNaN(n)||n==null ? '—' : Math.abs(n).toLocaleString('zh-TW', {minimumFractionDigits:d, maximumFractionDigits:d});
+const fl  = (n, d=2)  => isNaN(n)||n==null ? '—' : Number(n).toFixed(d);
+const pn  = (n)       => (n>=0?'+':'-') + 'NT$' + f(Math.abs(n));
+const sn  = (s)       => s.name.length > 5 ? s.name.slice(0,4)+'…' : s.name;
 
-function setType(t) {
-  plateType = t;
-  document.getElementById('tabContinuous').classList.toggle('active', t === 'continuous');
-  document.getElementById('tabHanging').classList.toggle('active', t === 'hanging');
-  document.getElementById('tabBarrel').classList.toggle('active', t === 'barrel');
+// ── 圖表實例 ────────────────────────────────────────────────
+let charts = {};
 
-  document.getElementById('continuousSubModeSwitch').style.display = (t === 'continuous') ? 'flex' : 'none';
-  document.getElementById('hangingPricingSwitch').style.display = (t === 'hanging') ? 'flex' : 'none';
-
-  const isHangingMultiplier = (t === 'hanging' && hangingPricingMode === 'multiplier');
-
-  document.getElementById('barrelFields').style.display = (t === 'barrel') ? 'block' : 'none';
-
-  document.getElementById('continuousLaborFields').style.display = (t === 'continuous') ? 'block' : 'none';
-  document.getElementById('hangingLaborFields').style.display = (t === 'hanging' && !isHangingMultiplier) ? 'block' : 'none';
-
-  const isContinuousArea = (t === 'continuous' && continuousSubMode === 'area');
-  const isContinuousSheet = (t === 'continuous' && continuousSubMode === 'sheet');
-
-  document.getElementById('areaFieldWrap').style.display = (t === 'hanging' || isContinuousArea) ? 'block' : 'none';
-  document.getElementById('sheetFields').style.display = isContinuousSheet ? 'block' : 'none';
-
-  document.getElementById('pitchFieldWrap').style.display = isContinuousSheet ? 'none' : 'block';
-  document.getElementById('pitchAutoWrap').style.display = isContinuousSheet ? 'block' : 'none';
-
-  document.getElementById('singleThicknessField').style.display = (t === 'continuous') ? 'none' : 'block';
-  document.getElementById('dualThicknessFields').style.display = (isContinuousArea || isContinuousSheet) ? 'block' : 'none';
-  document.querySelectorAll('.thickness-sel-wrap').forEach(el => {
-    el.style.display = (isContinuousArea || isContinuousSheet) ? 'block' : 'none';
-  });
-
-  document.getElementById('multiplierPricingFields').style.display = isHangingMultiplier ? 'block' : 'none';
-  document.getElementById('profitFixedField').style.display = (!isHangingMultiplier && profitMode === 'fixed') ? 'block' : 'none';
-  document.getElementById('profitPercentField').style.display = (!isHangingMultiplier && profitMode === 'percent') ? 'block' : 'none';
-  document.getElementById('adjustedPriceFieldWrap').style.display = 'block';
-  document.getElementById('mode-switch-profit').style.display = isHangingMultiplier ? 'none' : 'flex';
-
-  document.getElementById('resultUnit').textContent = (t === 'barrel') ? ' / kg' : '';
-  document.getElementById('laborLabel').textContent = (t === 'barrel') ? '人工成本 (每kg)' : '人工成本';
-  document.getElementById('profitAmountLabel').textContent = (t === 'barrel') ? '獲利金額 (每kg)' : '獲利金額';
-
-  const noteBase = isContinuousSheet ? sheetFormulaNote : formulaNotes[t];
-  let formulaText = noteBase;
-  if (isHangingMultiplier) {
-    formulaText = noteBase + '<br>最終報價 = 原料成本 × 倍率 × 折扣';
-  } else if (profitMode === 'fixed') {
-    formulaText = noteBase + '<br>最終價格 = 材料成本 + 人工成本 + 獲利金額';
-  } else {
-    formulaText = noteBase + '<br>最終價格 = (材料成本 + 人工成本) × (1 + 獲利百分比 ÷ 100)';
-  }
-  document.getElementById('formulaNote').innerHTML = formulaText;
-
-  calculate();
+// ── 解析數字（處理逗號、空白、$）──────────────────────────
+function parseNum(s) {
+  const n = parseFloat(String(s || '').replace(/[,\s$]/g, ''));
+  return isNaN(n) ? 0 : n;
 }
 
-function setContinuousSubMode(m) {
-  continuousSubMode = m;
-  document.getElementById('btnSubArea').classList.toggle('active', m === 'area');
-  document.getElementById('btnSubSheet').classList.toggle('active', m === 'sheet');
-  setType('continuous');
+// ── 解析損益%（專門處理有無 % 符號兩種情況）────────────────
+function parseRoi(s) {
+  const str = String(s || '').trim();
+  const hasPct = str.includes('%');
+  const n = parseFloat(str.replace(/[,\s$%]/g, ''));
+  if (isNaN(n)) return 0;
+  // 有 % 號：直接就是百分比數值（如 "-4.02%" → -4.02）
+  if (hasPct) return n;
+  // 無 % 號：若絕對值 < 5 視為小數比例，自動轉換（如 -0.04 → -4）
+  if (Math.abs(n) < 5 && n !== 0) return n * 100;
+  return n;
 }
 
-function setHangingPricingMode(m) {
-  hangingPricingMode = m;
-  document.getElementById('btnHangingStandard').classList.toggle('active', m === 'standard');
-  document.getElementById('btnHangingMultiplier').classList.toggle('active', m === 'multiplier');
-  setType('hanging');
+// ── 解析當日漲跌%（GOOGLEFINANCE 回傳小數如 -0.0172 = -1.72%）
+function parseChangePct(s) {
+  const str = String(s || '').trim();
+  if (!str || str === '') return null;
+  const hasPct = str.includes('%');
+  const n = parseFloat(str.replace(/[,\s$%]/g, ''));
+  if (isNaN(n)) return null;
+  // GOOGLEFINANCE changepct 已除以 100（如 -1.72% 回傳 -0.0172）
+  // 但若 Sheets 格式顯示為 % 字串（如 "-1.72%"）則直接用
+  if (hasPct) return n;
+  // 純小數且絕對值 < 1：視為比例，乘以 100
+  if (Math.abs(n) < 1 && n !== 0) return n * 100;
+  return n;
 }
-
-function setProfitMode(m) {
-  profitMode = m;
-  document.getElementById('btnFixed').classList.toggle('active', m === 'fixed');
-  document.getElementById('btnPercent').classList.toggle('active', m === 'percent');
-  document.getElementById('profitFixedField').style.display = m === 'fixed' ? 'block' : 'none';
-  document.getElementById('profitPercentField').style.display = m === 'percent' ? 'block' : 'none';
-  setType(plateType); // refresh formula note
-}
-
-let fixedProfitInputMode = 'amount'; // amount | margin
-
-function setFixedProfitInputMode(m) {
-  fixedProfitInputMode = m;
-  document.getElementById('btnProfitByAmount').classList.toggle('active', m === 'amount');
-  document.getElementById('btnProfitByMargin').classList.toggle('active', m === 'margin');
-  document.getElementById('profitAmountInputWrap').style.display = m === 'amount' ? 'block' : 'none';
-  document.getElementById('profitMarginInputWrap').style.display = m === 'margin' ? 'block' : 'none';
-  calculate();
-}
-
-function onMaterialChange() {
-  const sel = document.getElementById('material').value;
-  document.getElementById('customDensityField').style.display = (sel === 'custom') ? 'block' : 'none';
-  calculate();
-}
-
-function getDensity() {
-  const sel = document.getElementById('material').value;
-  if (sel === 'custom') {
-    return parseFloat(document.getElementById('customDensity').value) || 0;
-  }
-  return parseFloat(sel) || 0;
-}
-
-function onSheetMaterialChange() {
-  const sel = document.getElementById('sheetMaterial').value;
-  document.getElementById('sheetCustomDensityField').style.display = (sel === 'custom') ? 'block' : 'none';
-  calculate();
-}
-
-function getSheetDensity() {
-  const sel = document.getElementById('sheetMaterial').value;
-  if (sel === 'custom') {
-    return parseFloat(document.getElementById('sheetCustomDensity').value) || 0;
-  }
-  return parseFloat(sel) || 0;
-}
-
-function fmt(n, digits) {
-  if (!isFinite(n)) return '0';
-  return n.toLocaleString('zh-TW', { maximumFractionDigits: digits !== undefined ? digits : 2, minimumFractionDigits: 0 });
-}
-
-let areaRowCounter = 0;
-let thicknessRowCounter = 0;
-
-function addThicknessRow() {
-  thicknessRowCounter++;
-  const container = document.getElementById('thicknessRowsContainer');
-
-  const row = document.createElement('div');
-  row.className = 'field thickness-row';
-  row.dataset.thicknessId = thicknessRowCounter;
-  row.style.display = 'flex';
-  row.style.gap = '8px';
-  row.style.alignItems = 'flex-end';
-
-  row.innerHTML = `
-    <div style="flex:1;">
-      <label class="thickness-row-label">鍍金厚度</label>
-      <input type="number" class="thickness-value-input" placeholder="厚度" step="any">
-    </div>
-    <div style="flex:0 0 auto;">
-      <button type="button" class="remove-thickness-row-btn" style="padding:10px 12px; border:1px solid #e2b4b4; border-radius:8px; background:#fdf2f2; color:#c0392b; cursor:pointer; font-size:14px;">×</button>
-    </div>
-  `;
-
-  container.appendChild(row);
-
-  row.querySelector('.remove-thickness-row-btn').addEventListener('click', () => {
-    if (container.children.length > 1) {
-      row.remove();
-      renumberThicknessRows();
-      refreshThicknessSelectors();
-      calculate();
+function parseCSV(text) {
+  const parseRow = (line) => {
+    const cols = []; let cur = '', inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (c === '"') { inQ = !inQ; continue; }
+      if (c === ',' && !inQ) { cols.push(cur.trim()); cur = ''; continue; }
+      cur += c;
     }
-  });
-
-  renumberThicknessRows();
-  refreshThicknessSelectors();
-  calculate();
-}
-
-function renumberThicknessRows() {
-  const rows = document.querySelectorAll('#thicknessRowsContainer .thickness-row');
-  rows.forEach((row, idx) => {
-    row.querySelector('.thickness-row-label').textContent = '鍍金厚度' + (idx + 1);
-  });
-}
-
-function getThicknessList() {
-  return Array.from(document.querySelectorAll('#thicknessRowsContainer .thickness-row')).map((row, idx) => ({
-    id: row.dataset.thicknessId,
-    value: parseFloat(row.querySelector('.thickness-value-input').value) || 0,
-    label: '厚度' + (idx + 1)
-  }));
-}
-
-function refreshThicknessSelectors() {
-  const list = getThicknessList();
-  document.querySelectorAll('.thickness-sel').forEach(sel => {
-    const prevValue = sel.value;
-    sel.innerHTML = '';
-    list.forEach(t => {
-      const opt = document.createElement('option');
-      opt.value = t.id;
-      opt.textContent = t.label;
-      sel.appendChild(opt);
-    });
-    if (list.some(t => t.id === prevValue)) {
-      sel.value = prevValue;
-    } else if (list.length > 0) {
-      sel.value = list[0].id;
-    }
-  });
-}
-
-function addAreaRow(containerId, prefill) {
-  areaRowCounter++;
-  const container = document.getElementById(containerId);
-  const showThicknessSel = (containerId === 'areaRowsContainer' && plateType === 'continuous');
-  const label = (containerId === 'areaPcsRowsContainer') ? '單件' : '';
-
-  const row = document.createElement('div');
-  row.className = 'field area-row';
-  row.style.display = 'flex';
-  row.style.gap = '8px';
-  row.style.alignItems = 'flex-end';
-
-  row.innerHTML = `
-    <div style="flex:1;">
-      <label>${label}長</label>
-      <input type="number" class="length-input" placeholder="長" step="any">
-    </div>
-    <div style="flex:1;">
-      <label>寬</label>
-      <input type="number" class="width-input" placeholder="寬" step="any">
-    </div>
-    <div style="flex:1;">
-      <label>幾面</label>
-      <input type="number" class="faces-input" placeholder="幾面" step="any">
-    </div>
-    <div class="thickness-sel-wrap" style="flex:1; display:${showThicknessSel ? 'block' : 'none'};">
-      <label>套用厚度</label>
-      <select class="thickness-sel"></select>
-    </div>
-    <div style="flex:0 0 auto;">
-      <button type="button" class="remove-area-row-btn" style="padding:10px 12px; border:1px solid #e2b4b4; border-radius:8px; background:#fdf2f2; color:#c0392b; cursor:pointer; font-size:14px;">×</button>
-    </div>
-  `;
-
-  container.appendChild(row);
-
-  row.querySelector('.remove-area-row-btn').addEventListener('click', () => {
-    if (container.children.length > 1) {
-      row.remove();
-      calculate();
-    }
-  });
-
-  refreshThicknessSelectors();
-  calculate();
-}
-
-function getAreaRows(containerId) {
-  return Array.from(document.querySelectorAll('#' + containerId + ' .area-row'));
-}
-
-function getTotalArea(prefix) {
-  let total = 0;
-  const containerId = (prefix === 'areaPcs') ? 'areaPcsRowsContainer' : 'areaRowsContainer';
-
-  getAreaRows(containerId).forEach(row => {
-    const l = parseFloat(row.querySelector('.length-input').value) || 0;
-    const w = parseFloat(row.querySelector('.width-input').value) || 0;
-    const f = parseFloat(row.querySelector('.faces-input').value) || 0;
-    total += l * w * f;
-  });
-
-  return total;
-}
-
-function getWeightedArea() {
-  const thicknessList = getThicknessList();
-  const defaultThickness = thicknessList.length > 0 ? thicknessList[0].value : 0;
-  let total = 0;
-
-  getAreaRows('areaRowsContainer').forEach(row => {
-    const l = parseFloat(row.querySelector('.length-input').value) || 0;
-    const w = parseFloat(row.querySelector('.width-input').value) || 0;
-    const f = parseFloat(row.querySelector('.faces-input').value) || 0;
-    const selId = row.querySelector('.thickness-sel').value;
-    const matched = thicknessList.find(t => t.id === selId);
-    const th = matched ? matched.value : defaultThickness;
-    total += l * w * f * th;
-  });
-
-  return total;
-}
-
-let sheetRowCounter = 0;
-
-function addSheetRow() {
-  sheetRowCounter++;
-  const container = document.getElementById('sheetRowsContainer');
-
-  const row = document.createElement('div');
-  row.className = 'field sheet-row';
-  row.style.display = 'flex';
-  row.style.gap = '8px';
-  row.style.alignItems = 'flex-end';
-
-  row.innerHTML = `
-    <div style="flex:2;">
-      <label>鍍金料寬 (mm)</label>
-      <input type="number" class="sheet-platingwidth-input" placeholder="鍍金料寬" step="any">
-    </div>
-    <div style="flex:1;">
-      <label>幾面</label>
-      <input type="number" class="sheet-faces-input" placeholder="幾面" step="any">
-    </div>
-    <div class="thickness-sel-wrap" style="flex:1;">
-      <label>套用厚度</label>
-      <select class="thickness-sel"></select>
-    </div>
-    <div style="flex:0 0 auto;">
-      <button type="button" class="remove-sheet-row-btn" style="padding:10px 12px; border:1px solid #e2b4b4; border-radius:8px; background:#fdf2f2; color:#c0392b; cursor:pointer; font-size:14px;">×</button>
-    </div>
-  `;
-
-  container.appendChild(row);
-
-  row.querySelector('.remove-sheet-row-btn').addEventListener('click', () => {
-    if (container.children.length > 1) {
-      row.remove();
-      calculate();
-    }
-  });
-
-  refreshThicknessSelectors();
-  calculate();
-}
-
-function getSheetRows() {
-  return Array.from(document.querySelectorAll('#sheetRowsContainer .sheet-row'));
-}
-
-function computeSheetMetersPerKg() {
-  const density = getSheetDensity();
-  const sheetWidth = parseFloat(document.getElementById('sheetWidth').value) || 0;
-  const sheetThickness = parseFloat(document.getElementById('sheetThickness').value) || 0;
-  const weightPerMeterG = density * sheetWidth * sheetThickness;
-  const metersPerKg = weightPerMeterG > 0 ? 1000 / weightPerMeterG : 0;
-  return { weightPerMeterG, metersPerKg };
-}
-
-function computeSheetTotals(goldPrice, metersPerKg) {
-  const thicknessList = getThicknessList();
-  const defaultThickness = thicknessList.length > 0 ? thicknessList[0].value : 0;
-
-  let totalMaterialCost = 0;
-  let totalArea = 0;
-
-  getSheetRows().forEach(row => {
-    const platingWidth = parseFloat(row.querySelector('.sheet-platingwidth-input').value) || 0;
-    const faces = parseFloat(row.querySelector('.sheet-faces-input').value) || 0;
-    const selId = row.querySelector('.thickness-sel').value;
-    const matched = thicknessList.find(t => t.id === selId);
-    const platingThickness = matched ? matched.value : defaultThickness;
-
-    const rowMaterialCost = platingWidth * faces * metersPerKg * 0.1 * 0.0049 * goldPrice * 1.47 * platingThickness;
-    const rowArea = platingWidth * faces * metersPerKg;
-
-    totalMaterialCost += rowMaterialCost;
-    totalArea += rowArea;
-  });
-
-  return { materialCost: totalMaterialCost, totalArea: totalArea };
-}
-
-function calculate() {
-  const goldPrice = parseFloat(document.getElementById('goldPrice').value) || 0;
-  const thickness = parseFloat(document.getElementById('thickness').value) || 0;
-
-  let labor = 0;
-  let materialCost = 0;
-  let breakdownExtra = '';
-  let totalArea = 0;
-  let hourlyCapacity = 0;
-  let hourlyCapacityLabel = 'pcs/hr';
-  let hourlyOutputRate = 0;
-
-  let isSheetMode = false;
-
-  if (plateType === 'continuous') {
-    const hourlyLabor = parseFloat(document.getElementById('hourlyLabor').value) || 0;
-    const rpm = parseFloat(document.getElementById('rpm').value) || 0;
-
-    if (continuousSubMode === 'sheet') {
-      isSheetMode = true;
-      const { weightPerMeterG, metersPerKg } = computeSheetMetersPerKg();
-      const pitch = metersPerKg;
-      const throughput = pitch > 0 ? (rpm * 0.3 * 60 / pitch) : 0;
-      labor = throughput > 0 ? hourlyLabor / throughput : 0;
-      hourlyCapacity = throughput;
-      hourlyOutputRate = throughput;
-
-      document.getElementById('metersPerKgHint').textContent =
-        weightPerMeterG > 0 ? `每米重量約 ${fmt(weightPerMeterG, 3)} g，一公斤約 ${fmt(metersPerKg, 3)} M（即 pitch）` : '';
-      document.getElementById('pitchAutoHint').textContent =
-        metersPerKg > 0 ? `pitch = ${fmt(metersPerKg, 3)}` : '尚未計算出 pitch';
-      document.getElementById('laborCalcHintSheet').textContent =
-        throughput > 0 ? `產能約 ${fmt(throughput, 2)} pcs/hr，人工成本 ${fmt(labor, 4)}` : '';
-
-      const sheetTotals = computeSheetTotals(goldPrice, metersPerKg);
-      materialCost = sheetTotals.materialCost;
-      totalArea = sheetTotals.totalArea;
-      const sheetGoldConsumption = goldPrice > 0 ? (materialCost / goldPrice) : 0;
-
-      document.getElementById('sheetGoldConsumptionHint').textContent =
-        totalArea > 0 ? `合計耗金量：${fmt(sheetGoldConsumption, 4)}` : '';
-    } else {
-      const pitch = parseFloat(document.getElementById('pitch').value) || 0;
-      const throughput = pitch > 0 ? (rpm * 0.3 * 60 / pitch) : 0;
-      labor = throughput > 0 ? hourlyLabor / throughput : 0;
-      hourlyCapacity = throughput;
-      hourlyOutputRate = throughput;
-
-      document.getElementById('laborCalcHint').textContent =
-        throughput > 0 ? `產能約 ${fmt(throughput, 2)} pcs/hr，人工成本 ${fmt(labor, 4)}` : '';
-
-      totalArea = getTotalArea('area');
-      const weightedArea = getWeightedArea();
-      materialCost = weightedArea * 0.1 * 0.0049 * goldPrice * 1.47;
-    }
-  } else if (plateType === 'hanging') {
-    totalArea = getTotalArea('area');
-    const hourlyLaborHang = parseFloat(document.getElementById('hourlyLaborHang').value) || 0;
-    const lengthDim = parseFloat(document.getElementById('lengthDim').value) || 0;
-    const widthDim = parseFloat(document.getElementById('widthDim').value) || 0;
-    const lengthCount = (lengthDim + 10) > 0 ? Math.floor(300 / (lengthDim + 10)) : 0;
-    const widthCount = (widthDim + 10) > 0 ? Math.floor(150 / (widthDim + 10)) : 0;
-    const pcsPerRack = lengthCount * widthCount;
-    const racksPerHour = parseFloat(document.getElementById('racksPerHour').value) || 0;
-    const racksPerBatch = parseFloat(document.getElementById('racksPerBatch').value) || 0;
-    const hangThroughput = pcsPerRack * racksPerHour * racksPerBatch;
-    labor = hangThroughput > 0 ? hourlyLaborHang / hangThroughput : 0;
-    hourlyCapacity = hangThroughput;
-    hourlyOutputRate = hangThroughput;
-
-    document.getElementById('pcsPerRackHint').textContent =
-      pcsPerRack > 0 ? `長邊數量 ${fmt(lengthCount, 0)} × 短邊數量 ${fmt(widthCount, 0)} = 每掛 ${fmt(pcsPerRack, 0)} pcs` : '';
-
-    document.getElementById('hangLaborCalcHint').textContent =
-      hangThroughput > 0 ? `每小時產能約 ${fmt(hangThroughput, 2)} pcs/hr，人工成本 ${fmt(labor, 4)}` : '';
-  } else if (plateType === 'barrel') {
-    const density = getDensity();
-    const volume = parseFloat(document.getElementById('volume').value) || 0;
-    const areaPcs = getTotalArea('areaPcs');
-    const hourlyLaborBarrel = parseFloat(document.getElementById('hourlyLaborBarrel').value) || 0;
-    const barrelsPerHour = parseFloat(document.getElementById('barrelsPerHour').value) || 0;
-
-    const unitWeightG = density * volume / 1000; // volume in mm3 -> cm3 conversion
-    const pcsPerKg = unitWeightG > 0 ? Math.ceil(1000 / unitWeightG) : 0;
-    const unitMaterialCost = areaPcs * 0.1 * 0.0049 * goldPrice * 1.47 * thickness / 1000;
-    materialCost = pcsPerKg * unitMaterialCost;
-    labor = (barrelsPerHour > 0 && pcsPerKg > 0) ? (hourlyLaborBarrel / barrelsPerHour) / pcsPerKg : 0;
-    hourlyCapacity = barrelsPerHour * pcsPerKg;
-    hourlyOutputRate = barrelsPerHour; // 材料成本/獲利皆以每kg計算，換算每小時獲利要用kg/hr
-    totalArea = areaPcs;
-
-    document.getElementById('weightHint').textContent =
-      unitWeightG > 0 ? `單件重量約 ${fmt(unitWeightG, 3)} g，約 ${fmt(pcsPerKg, 0)} pcs/kg` : '';
-
-    document.getElementById('barrelLaborCalcHint').textContent =
-      (barrelsPerHour > 0 && pcsPerKg > 0) ? `人工成本 ${fmt(labor, 4)}` : '';
-
-    breakdownExtra = `
-      單件重量：<span class="num">${fmt(unitWeightG, 3)} g</span><br>
-      每kg件數：<span class="num">${fmt(pcsPerKg, 0)} pcs</span><br>
-      單件材料成本：<span class="num">${fmt(unitMaterialCost, 4)}</span><br>
-    `;
-  }
-
-  if (plateType === 'hanging') {
-    materialCost = totalArea * 0.1 * 0.0049 * goldPrice * 1.47 * thickness / 1000;
-  }
-
-  let finalPrice = 0;
-  let breakdownHtml = breakdownExtra;
-  let profitAmountFinal = 0;
-
-  const goldConsumption = goldPrice > 0 ? (isSheetMode ? materialCost / goldPrice : materialCost / goldPrice / 1.47) : 0;
-  const goldConsumptionHtml = `耗金量：<span class="num">${fmt(goldConsumption, 4)}</span><br>`;
-
-  const isHangingMultiplierActive = (plateType === 'hanging' && hangingPricingMode === 'multiplier');
-
-  if (isHangingMultiplierActive) {
-    const multiplier = parseFloat(document.getElementById('priceMultiplier').value) || 0;
-    const discountFactor = parseFloat(document.getElementById('priceDiscount').value) || 0;
-    finalPrice = materialCost * multiplier * discountFactor;
-    profitAmountFinal = finalPrice - materialCost - labor;
-
-    breakdownHtml += `
-      原料成本：<span class="num">${fmt(materialCost)}</span><br>
-      ${goldConsumptionHtml}
-      倍率：<span class="num">${fmt(multiplier)}</span><br>
-      折扣：<span class="num">${fmt(discountFactor)}</span>
-    `;
-  } else if (profitMode === 'fixed') {
-    const subtotal = materialCost + labor;
-    let profitAmount = 0;
-
-    if (fixedProfitInputMode === 'margin') {
-      const marginTarget = parseFloat(document.getElementById('profitMarginTarget').value) || 0;
-      finalPrice = (marginTarget < 100) ? subtotal / (1 - marginTarget / 100) : subtotal;
-      profitAmount = finalPrice - subtotal;
-    } else {
-      profitAmount = parseFloat(document.getElementById('profitAmount').value) || 0;
-      finalPrice = subtotal + profitAmount;
-    }
-    profitAmountFinal = profitAmount;
-
-    const profitPercentDisplay = finalPrice > 0 ? (profitAmount / finalPrice * 100) : 0;
-    breakdownHtml += `
-      材料成本：<span class="num">${fmt(materialCost)}</span><br>
-      ${goldConsumptionHtml}
-      人工成本：<span class="num">${fmt(labor)}</span><br>
-      獲利金額：<span class="num">${fmt(profitAmount)}</span><br>
-      毛利率：<span class="num">${fmt(profitPercentDisplay, 1)}%</span>
-    `;
-  } else {
-    const profitPercent = parseFloat(document.getElementById('profitPercent').value) || 0;
-    const subtotal = materialCost + labor;
-    finalPrice = subtotal * (1 + profitPercent / 100);
-    breakdownHtml += `
-      材料成本：<span class="num">${fmt(materialCost)}</span><br>
-      ${goldConsumptionHtml}
-      人工成本：<span class="num">${fmt(labor)}</span><br>
-      小計（材料+人工）：<span class="num">${fmt(subtotal)}</span><br>
-      獲利百分比：<span class="num">${fmt(profitPercent)}%</span>
-    `;
-  }
-
-  const adjustedPrice = parseFloat(document.getElementById('adjustedPrice').value) || 0;
-  const adjustedProfit = adjustedPrice - materialCost - labor;
-  const adjustedMargin = adjustedPrice > 0 ? (adjustedProfit / adjustedPrice * 100) : 0;
-  const adjustedHtml = adjustedPrice > 0
-    ? `調整後報價：<span class="num">${fmt(adjustedPrice)}</span><br>調整後毛利率：<span class="num">${fmt(adjustedMargin, 1)}%</span><br>`
-    : '';
-
-  const profitValue = finalPrice - materialCost - labor;
-  const hourlyProfit = profitValue * hourlyOutputRate;
-
-  breakdownHtml += `
-    <div style="margin-top:8px; padding-top:8px; border-top:1px dashed #d5d7dc;">
-      總面積：<span class="num">${fmt(totalArea)}</span><br>
-      每小時產能：<span class="num">${fmt(hourlyCapacity, 2)} ${hourlyCapacityLabel}</span><br>
-      每小時獲利金額：<span class="num">${fmt(hourlyProfit, 2)}</span><br>
-      ${adjustedHtml}
-    </div>
-  `;
-
-  document.getElementById('finalPrice').textContent = fmt(finalPrice);
-  document.getElementById('breakdown').innerHTML = breakdownHtml;
-
-  lastResult = {
-    plateType: ({continuous: '連續鍍', hanging: '掛鍍', barrel: '滾鍍'})[plateType] +
-      (plateType === 'continuous' ? `（${continuousSubMode === 'sheet' ? '板材電鍍' : '一般面積'}）` : '') +
-      (isHangingMultiplierActive ? '（倍率×折扣）' : ''),
-    materialCost: Math.round(materialCost * 100) / 100,
-    labor: Math.round(labor * 100) / 100,
-    profitDisplay: isHangingMultiplierActive
-      ? `倍率${document.getElementById('priceMultiplier').value || ''}×折扣${document.getElementById('priceDiscount').value || ''}`
-      : (profitMode === 'fixed'
-        ? Math.round(profitAmountFinal * 100) / 100
-        : (parseFloat(document.getElementById('profitPercent').value) || 0) + '%'),
-    finalPrice: Math.round(finalPrice * 100) / 100,
-    goldConsumption: Math.round(goldConsumption * 10000) / 10000,
-    totalArea: Math.round(totalArea * 100) / 100,
-    hourlyCapacity: Math.round(hourlyCapacity * 100) / 100 + ' ' + hourlyCapacityLabel,
-    hourlyProfit: Math.round(hourlyProfit * 100) / 100,
-    adjustedPrice: adjustedPrice > 0 ? Math.round(adjustedPrice * 100) / 100 : '',
-    adjustedMargin: adjustedPrice > 0 ? Math.round(adjustedMargin * 10) / 10 + '%' : '',
-    details: buildDetailsText()
+    cols.push(cur.trim());
+    return cols;
   };
-}
 
-function buildDetailsText() {
-  const lines = [];
+  // 支援 \r\n 與 \n 換行
+  const lines = text.trim().split(/\r?\n/);
+  if (lines.length < 2) return null;
 
-  const thicknessList = getThicknessList();
-  if (thicknessList.length > 0) {
-    lines.push('鍍金厚度：' + thicknessList.map(t => `${t.label}=${t.value}`).join('、'));
-  }
+  const SUMMARY = ['總和','合計','total','小計','總計','sum','subtotal'];
+  const headerName = parseRow(lines[0])[0].replace(/"/g,'').trim();
+  const stocks = [];
+  let totalRow = null;
 
-  if (plateType === 'continuous' && continuousSubMode === 'area') {
-    getAreaRows('areaRowsContainer').forEach((row, idx) => {
-      const l = row.querySelector('.length-input').value || '';
-      const w = row.querySelector('.width-input').value || '';
-      const f = row.querySelector('.faces-input').value || '';
-      const selId = row.querySelector('.thickness-sel').value;
-      const matched = thicknessList.find(t => t.id === selId);
-      const thLabel = matched ? matched.label : '';
-      lines.push(`面積${idx + 1}：長${l}×寬${w}×${f}面，套用${thLabel}`);
-    });
-    lines.push(`轉速：${document.getElementById('rpm').value || ''}，pitch：${document.getElementById('pitch').value || ''}，每小時人工：${document.getElementById('hourlyLabor').value || ''}`);
-  } else if (plateType === 'continuous' && continuousSubMode === 'sheet') {
-    const materialSel = document.getElementById('sheetMaterial').value;
-    const materialLabel = document.getElementById('sheetMaterial').selectedOptions[0].text;
-    lines.push(`板材材料：${materialLabel}${materialSel === 'custom' ? '（' + document.getElementById('sheetCustomDensity').value + ' g/cm³）' : ''}`);
-    lines.push(`料寬：${document.getElementById('sheetWidth').value || ''} mm，板厚：${document.getElementById('sheetThickness').value || ''} mm`);
-    getSheetRows().forEach((row, idx) => {
-      const pw = row.querySelector('.sheet-platingwidth-input').value || '';
-      const f = row.querySelector('.sheet-faces-input').value || '';
-      const selId = row.querySelector('.thickness-sel').value;
-      const matched = thicknessList.find(t => t.id === selId);
-      const thLabel = matched ? matched.label : '';
-      lines.push(`鍍金料寬${idx + 1}：${pw} mm × ${f}面，套用${thLabel}`);
-    });
-    lines.push(`轉速：${document.getElementById('rpm').value || ''}，每小時人工：${document.getElementById('hourlyLabor').value || ''}`);
-  } else if (plateType === 'hanging') {
-    getAreaRows('areaRowsContainer').forEach((row, idx) => {
-      const l = row.querySelector('.length-input').value || '';
-      const w = row.querySelector('.width-input').value || '';
-      const f = row.querySelector('.faces-input').value || '';
-      lines.push(`面積${idx + 1}：長${l}×寬${w}×${f}面`);
-    });
-    lines.push(`鍍金厚度：${document.getElementById('thickness').value || ''}`);
-    lines.push(`長：${document.getElementById('lengthDim').value || ''}，短：${document.getElementById('widthDim').value || ''}`);
-    lines.push(`每小時鍍幾掛：${document.getElementById('racksPerHour').value || ''}，每次掛數：${document.getElementById('racksPerBatch').value || ''}，每小時人工：${document.getElementById('hourlyLaborHang').value || ''}`);
-  } else if (plateType === 'barrel') {
-    const materialLabel = document.getElementById('material').selectedOptions[0].text;
-    lines.push(`滾鍍材料：${materialLabel}`);
-    lines.push(`鍍金厚度：${document.getElementById('thickness').value || ''}，單件體積：${document.getElementById('volume').value || ''} mm³`);
-    getAreaRows('areaPcsRowsContainer').forEach((row, idx) => {
-      const l = row.querySelector('.length-input').value || '';
-      const w = row.querySelector('.width-input').value || '';
-      const f = row.querySelector('.faces-input').value || '';
-      lines.push(`單件面積${idx + 1}：長${l}×寬${w}×${f}面`);
-    });
-    lines.push(`每小時幾籠：${document.getElementById('barrelsPerHour').value || ''}，每小時人工：${document.getElementById('hourlyLaborBarrel').value || ''}`);
-  }
-
-  return lines.join('\n');
-}
-
-let lastResult = {};
-
-const WEBAPP_URL = 'https://script.google.com/macros/s/AKfycby8K4WufRG6_eD2Khorx8Yx6-Wk4ZL5eB_jRY0H24L_cHsa4r_LK3q3KPR6zBES-3g/exec';
-
-async function saveToSheet() {
-  const statusEl = document.getElementById('saveStatus');
-  const customerName = document.getElementById('customerName').value.trim();
-  const partNumber = document.getElementById('partNumber').value.trim();
-
-  if (WEBAPP_URL.indexOf('PASTE_YOUR') === 0) {
-    statusEl.textContent = '尚未設定 Google Sheet 網址,請先完成 Apps Script 部署';
-    statusEl.style.color = '#c0392b';
-    return;
-  }
-  if (!customerName || !partNumber) {
-    statusEl.textContent = '請填寫客戶名稱與料號';
-    statusEl.style.color = '#c0392b';
-    return;
-  }
-
-  statusEl.textContent = '儲存中...';
-  statusEl.style.color = '#666';
-
-  const payload = Object.assign({ customerName, partNumber }, lastResult);
-
-  try {
-    const res = await fetch(WEBAPP_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain' },
-      body: JSON.stringify(payload)
-    });
-    const result = await res.json();
-
-    if (result.status === 'ok') {
-      statusEl.textContent = `已儲存到 Google Sheet（第 ${result.quoteNumber} 次報價）`;
-      statusEl.style.color = '#0f6e56';
-      loadCustomerList();
-    } else {
-      statusEl.textContent = '儲存失敗：' + (result.message || '未知錯誤');
-      statusEl.style.color = '#c0392b';
+  for (let i = 1; i < lines.length; i++) {
+    if (!lines[i].trim()) continue;
+    const r = parseRow(lines[i]);
+    const name = (r[0] || '').replace(/"/g, '').trim();
+    if (!name) continue;
+    // 跳過重複標題列
+    if (name === headerName) continue;
+    // 偵測合計列（不分大小寫）
+    if (SUMMARY.includes(name.toLowerCase())) {
+      totalRow = {
+        cost: parseNum(r[5]), val: parseNum(r[6]),
+        pnl:  parseNum(r[7]), roi: parseRoi(r[8])
+      };
+      continue;
     }
-  } catch (err) {
-    statusEl.textContent = '儲存失敗（可能是網路或部署設定問題）：' + err.message;
-    statusEl.style.color = '#c0392b';
+    const s = {
+      name,
+      code:         (r[1] || '').replace(/"/g,'').trim(),
+      buyPrice:     parseNum(r[2]),
+      shares:       parseNum(r[3]),
+      price:        parseNum(r[4]),
+      cost:         parseNum(r[5]),
+      mktVal:       parseNum(r[6]),
+      pnl:          parseNum(r[7]),
+      roi:          parseRoi(r[8]),
+      change:       r[9] != null && r[9] !== '' ? parseChangePct(r[9]) : null,
+      divPerShare:  parseNum(r[10]), // K欄：每股股利
+      annualDiv:    null,
+      divYield:     null,
+    };
+    // 跳過完全空白的資料列
+    if (s.cost === 0 && s.mktVal === 0 && s.buyPrice === 0 && !s.name) continue;
+    stocks.push(s);
   }
-}
 
+  if (!stocks.length) return null;
 
-// ===== 歷史報價 =====
-let historyRows = [];
-let historySort = { key: 'time', dir: -1 };
-const H_COLS = [
-  ['time','時間'],['customer','客戶'],['part','料號'],['quoteNo','第幾次'],['type','鍍法'],
-  ['material','材料成本',1],['labor','人工成本',1],['profit','獲利'],['final','最終報價',1],
-  ['adjPrice','調整後報價',1],['adjMargin','調整後毛利率'],['gold','耗金量',1],['area','總面積',1],
-  ['capacity','每小時產能'],['hourlyProfit','每小時獲利',1]
-];
-
-function setView(v) {
-  const hist = v === 'history';
-  document.getElementById('calcView').style.display = hist ? 'none' : '';
-  document.getElementById('historyView').style.display = hist ? '' : 'none';
-  document.getElementById('viewCalcBtn').classList.toggle('active', !hist);
-  document.getElementById('viewHistBtn').classList.toggle('active', hist);
-  document.body.classList.toggle('wide', hist);
-  if (hist && !historyRows.length) loadHistory();
-}
-
-function normalizeQuoteRow(r) {
-  // r: 依 Sheet 欄位 A..P 的陣列。舊資料只有 A..J（J=第幾次報價）
-  const hasNew = r.slice(10).some(v => v !== '' && v !== null);
-  if (hasNew) {
-    return { time:r[0], customer:r[1], part:r[2], type:r[3], material:r[4], labor:r[5], profit:r[6], final:r[7],
-      gold:r[8], area:r[9], capacity:r[10], hourlyProfit:r[11], adjPrice:r[12], adjMargin:r[13], details:r[14], quoteNo:r[15] };
+  // 若沒有合計列就自行計算
+  if (!totalRow) {
+    const tc = stocks.reduce((a, s) => a + s.cost,   0);
+    const tv = stocks.reduce((a, s) => a + s.mktVal, 0);
+    totalRow = { cost: tc, val: tv, pnl: tv - tc, roi: tc ? (tv - tc) / tc * 100 : 0 };
+  } else {
+    totalRow.roi = parseRoi(String(totalRow.roi));
   }
-  return { time:r[0], customer:r[1], part:r[2], type:r[3], material:r[4], labor:r[5], profit:r[6], final:r[7],
-    gold:r[8], area:'', capacity:'', hourlyProfit:'', adjPrice:'', adjMargin:'', details:'', quoteNo:r[9] };
+
+  return { stocks, total: totalRow };
 }
 
-async function loadHistory() {
-  const st = document.getElementById('historyStatus');
-  st.textContent = '讀取中…';
+// ── 讀取 Google Sheets ───────────────────────────────────────
+async function fetchData() {
+  const btn = document.getElementById('rbtn');
+  btn.classList.add('sp');
   try {
-    const res = await fetch(WEBAPP_URL + '?action=quotes', { method: 'GET' });
-    const result = await res.json();
-    if (result.status !== 'ok' || !Array.isArray(result.rows)) {
-      st.textContent = '讀取失敗：' + (result.message || '回傳格式不正確（請確認 Apps Script 已重新部署新版本）');
-      return;
-    }
-    historyRows = result.rows.map(normalizeQuoteRow);
-    const types = [...new Set(historyRows.map(r => r.type).filter(Boolean))];
-    const sel = document.getElementById('hType');
-    const cur = sel.value;
-    sel.innerHTML = '<option value="">全部鍍法</option>' + types.map(t => `<option>${t}</option>`).join('');
-    sel.value = types.includes(cur) ? cur : '';
-    renderHistory();
-  } catch (err) {
-    st.textContent = '讀取失敗：' + err.message;
+    const res  = await fetch(CSV_URL + Date.now());
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const text = await res.text();
+    if (!text || text.length < 10) throw new Error('回傳資料為空');
+    const data = parseCSV(text);
+    if (!data) throw new Error('解析失敗');
+    render(data);
+    document.getElementById('updAt').textContent =
+      new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+    if (document.getElementById('price-status'))
+      document.getElementById('price-status').textContent = 'Google Sheets';
+    fetchDividends(data.stocks);
+  } catch (e) {
+    showError(e.message);
+  } finally {
+    btn.classList.remove('sp');
   }
 }
 
-function fmtTime(v) {
-  const d = new Date(v);
-  if (isNaN(d)) return v || '';
-  const p = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-function escHtml(x) { return String(x ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
-function cellText(key, v, isNum) {
-  if (v === '' || v === null || v === undefined) return '';
-  if (key === 'time') return fmtTime(v);
-  if (isNum && !isNaN(parseFloat(v))) return (Math.round(parseFloat(v) * 10000) / 10000).toLocaleString();
-  if (key === 'adjMargin' && typeof v === 'number') return (v * 100).toFixed(1) + '%';
-  return v;
-}
+// ── 股利資訊（FinMind TaiwanStockDividend API via Worker）──────
+async function fetchDividends(stocks) {
+  const statusEl = document.getElementById('div-status');
+  if (statusEl) statusEl.textContent = '股利資料載入中...';
 
-function sortHistory(key) {
-  historySort = { key, dir: historySort.key === key ? -historySort.dir : 1 };
-  renderHistory();
-}
+  const PROXY = 'https://black-hill-2aaa.jubluro.workers.dev/?url=';
+  const today = new Date().toISOString().slice(0, 10);
+  const startDate = new Date().getFullYear() - 1 + '-01-01'; // 往前一年
 
-function renderHistory() {
-  const c = document.getElementById('hCustomer').value.trim().toLowerCase();
-  const p = document.getElementById('hPart').value.trim().toLowerCase();
-  const t = document.getElementById('hType').value;
-  let rows = historyRows.filter(r =>
-    (!c || String(r.customer).toLowerCase().includes(c)) &&
-    (!p || String(r.part).toLowerCase().includes(p)) &&
-    (!t || r.type === t));
-  const k = historySort.key, d = historySort.dir;
-  rows = rows.slice().sort((a, b) => {
-    let x = a[k], y = b[k];
-    if (k === 'time') { x = new Date(x).getTime() || 0; y = new Date(y).getTime() || 0; }
-    else if (!isNaN(parseFloat(x)) && !isNaN(parseFloat(y))) { x = parseFloat(x); y = parseFloat(y); }
-    return (x > y ? 1 : x < y ? -1 : 0) * d;
+  await Promise.all(stocks.map(async (s) => {
+    const code = s.code.replace(/\.(TW|TWO)$/i, '');
+    if (!/^\d+$/.test(code)) return;
+    try {
+      const apiUrl = `https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockDividend&data_id=${code}&start_date=${startDate}`;
+      const r = await fetch(PROXY + encodeURIComponent(apiUrl));
+      if (!r.ok) return;
+      const j = await r.json();
+      const data = j?.data;
+      if (!data || !data.length) return;
+
+      // 取最新一筆（按 date 排序最後一筆）
+      const latest = data.sort((a, b) => b.date.localeCompare(a.date))[0];
+      const cash = (latest.CashEarningsDistribution || 0) + (latest.CashStatutorySurplus || 0);
+      if (cash > 0) {
+        s.divPerShare = parseFloat(cash.toFixed(2));
+        s.annualDiv   = s.divPerShare * s.shares;
+        s.divYield    = s.buyPrice > 0 ? s.divPerShare / s.buyPrice * 100 : null;
+        console.log(code + ' 每股現金股利:', s.divPerShare, '年度:', latest.year);
+      }
+    } catch(e) { console.log(code + ' 錯誤:', e.message); }
+  }));
+
+  let tDiv = 0, tCost = 0, cnt = 0;
+  stocks.forEach(s => {
+    if (s.annualDiv && s.annualDiv > 0) { tDiv += s.annualDiv; tCost += s.cost; cnt++; }
   });
-  document.getElementById('hHead').innerHTML = '<tr>' +
-    H_COLS.map(([key, label]) => `<th onclick="sortHistory('${key}')">${label}${historySort.key===key ? (historySort.dir>0?' ▲':' ▼') : ''}</th>`).join('') + '</tr>';
-  document.getElementById('hBody').innerHTML = rows.map((r, i) =>
-    `<tr class="h-row" onclick="toggleDetail(${i})">` +
-    H_COLS.map(([key,, num]) => `<td class="${num?'num':''}">${escHtml(cellText(key, r[key], num))}</td>`).join('') + '</tr>' +
-    `<tr id="hd${i}" style="display:none;"><td colspan="${H_COLS.length}"><div class="h-detail">${escHtml(r.details || '（此筆為舊版資料，沒有詳細明細）')}</div></td></tr>`
-  ).join('') || `<tr><td colspan="${H_COLS.length}" style="text-align:center;color:#888;padding:24px;">沒有符合的報價</td></tr>`;
-  document.getElementById('historyStatus').textContent = `共 ${rows.length} 筆（全部 ${historyRows.length} 筆）`;
-}
-function toggleDetail(i) {
-  const el = document.getElementById('hd' + i);
-  el.style.display = el.style.display === 'none' ? '' : 'none';
-}
 
-async function loadCustomerList() {
-  if (WEBAPP_URL.indexOf('PASTE_YOUR') === 0) return;
-  try {
-    const res = await fetch(WEBAPP_URL, { method: 'GET' });
-    const result = await res.json();
-    if (result.status === 'ok' && Array.isArray(result.customers)) {
-      const datalist = document.getElementById('customerList');
-      datalist.innerHTML = '';
-      result.customers.forEach(name => {
-        const opt = document.createElement('option');
-        opt.value = name;
-        datalist.appendChild(opt);
-      });
-    }
-  } catch (err) {
-    // 讀取客戶清單失敗時不影響其他功能，靜默略過
+  if (cnt > 0) {
+    document.getElementById('k-divamt').textContent = 'NT$' + Math.round(tDiv).toLocaleString('zh-TW');
+    document.getElementById('k-divamt-sub').textContent = cnt + ' 檔有股利';
+    document.getElementById('k-divy').textContent = (tCost > 0 ? tDiv / tCost * 100 : 0).toFixed(2) + '%';
+  } else {
+    document.getElementById('k-divamt').textContent = '—';
+    document.getElementById('k-divamt-sub').textContent = '無股利資料';
+    document.getElementById('k-divy').textContent = '—';
   }
+
+  renderDivTable(stocks);
+  renderStockCards(stocks);
+  if (statusEl) statusEl.textContent = cnt + '/' + stocks.length + ' 檔・FinMind 即時';
 }
 
-document.addEventListener('input', (e) => {
-  if (e.target.matches('input, select')) calculate();
-});
-document.addEventListener('change', (e) => {
-  if (e.target.matches('input, select')) calculate();
-});
+function renderDivTable(stocks) {
+  document.getElementById('div-tbody').innerHTML = stocks.map(s => {
+    const yld    = s.divYield != null
+      ? `<span style="color:#a78bfa;font-weight:500">${s.divYield.toFixed(2)}%</span>`
+      : '<span style="color:var(--muted)">—</span>';
+    const dps    = s.divPerShare > 0 ? s.divPerShare.toFixed(2) + ' 元' : '—';
+    const ann    = s.annualDiv  != null ? 'NT$' + Math.round(s.annualDiv).toLocaleString('zh-TW') : '—';
+    const divRoi = s.annualDiv != null && s.cost > 0
+      ? `<span style="color:#a78bfa;font-weight:500">${(s.annualDiv / s.cost * 100).toFixed(2)}%</span>`
+      : '<span style="color:var(--muted)">—</span>';
+    return `<tr>
+      <td>${s.name}</td>
+      <td style="color:var(--muted2);font-size:11px">${s.code}</td>
+      <td style="color:var(--muted2)">${s.shares.toLocaleString()}</td>
+      <td>${yld}</td>
+      <td style="color:#a78bfa">${dps}</td>
+      <td style="color:#a78bfa;font-weight:500">${ann}</td>
+      <td>${divRoi}</td>
+    </tr>`;
+  }).join('');
+}
+function showError(msg) {
+  document.getElementById('loading').classList.add('hide');
+  const eb = document.getElementById('error-box');
+  eb.style.display = 'flex';
+  document.getElementById('errMsg').textContent = msg;
+}
 
-setType('continuous');
-addThicknessRow();
-addAreaRow('areaRowsContainer');
-addAreaRow('areaPcsRowsContainer');
-addSheetRow();
-loadCustomerList();
-calculate();
+// ── 主渲染入口 ───────────────────────────────────────────────
+function render(data) {
+  document.getElementById('loading').classList.add('hide');
+  document.getElementById('error-box').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+
+  renderKpi(data.total, data.stocks.length);
+  renderStockCards(data.stocks);
+  renderTable(data.stocks);
+  renderCharts(data.stocks);
+
+  document.querySelectorAll('.kval').forEach(el => {
+    el.classList.remove('nf');
+    void el.offsetWidth;
+    el.classList.add('nf');
+  });
+}
+
+// ── KPI 區塊 ────────────────────────────────────────────────
+function renderKpi(t, cnt) {
+  document.getElementById('k-cost').textContent = 'NT$' + f(t.cost);
+  document.getElementById('k-cnt').textContent  = cnt + ' 檔持股';
+  document.getElementById('k-val').textContent  = 'NT$' + f(t.val);
+
+  const diff = t.val - t.cost;
+  document.getElementById('k-vd').textContent =
+    (diff >= 0 ? '↑ 增值 ' : '↓ 減值 ') + 'NT$' + f(Math.abs(diff));
+
+  const pUp = t.pnl >= 0;
+  const pe  = document.getElementById('k-pnl');
+  pe.textContent = pn(t.pnl);
+  pe.className   = 'kval ' + (pUp ? 'cg' : 'cr');
+
+  const ps = document.getElementById('k-ps');
+  ps.textContent = pUp ? '帳上獲利 🚀' : '帳上虧損';
+  ps.className   = 'kfoot ' + (pUp ? 'cg' : 'cr');
+
+  document.getElementById('pacc').style.background =
+    `linear-gradient(90deg, var(--${pUp ? 'green' : 'red'}), transparent)`;
+
+  const rUp = t.roi >= 0;
+  const re  = document.getElementById('k-roi');
+  re.textContent = (rUp ? '+' : '') + fl(t.roi) + '%';
+  re.className   = 'kval ' + (rUp ? 'cg' : 'cr');
+
+  document.getElementById('racc').style.background =
+    `linear-gradient(90deg, var(--${rUp ? 'green' : 'red'}), transparent)`;
+}
+
+// ── 持股明細表 ───────────────────────────────────────────────
+function renderTable(stocks) {
+  document.getElementById('tbl-cnt').textContent = stocks.length + ' 筆';
+  document.getElementById('tbody').innerHTML = stocks.map(s => {
+    const up  = s.pnl >= 0;
+    const chg = s.change;
+    const chgCell = chg != null
+      ? `<td class="${chg >= 0 ? 'cg' : 'cr'}">${(chg >= 0 ? '+' : '') + fl(chg)}%</td>`
+      : `<td class="cm">—</td>`;
+    return `<tr>
+      <td>${s.name}</td>
+      <td>${s.code}</td>
+      <td style="color:var(--muted2)">${fl(s.buyPrice, 2)}</td>
+      <td style="color:var(--muted2)">${s.shares.toLocaleString()}</td>
+      <td>${fl(s.price, 2)}</td>
+      ${chgCell}
+      <td style="color:var(--muted2)">NT$${f(s.cost)}</td>
+      <td>NT$${f(s.mktVal)}</td>
+      <td class="${up ? 'cg' : 'cr'}">${pn(s.pnl)}</td>
+      <td><span class="pill ${up ? 'pg' : 'pr'}">${(s.roi >= 0 ? '+' : '') + fl(s.roi)}%</span></td>
+    </tr>`;
+  }).join('');
+}
+
+// ── 獲利 / 虧損排行 ──────────────────────────────────────────
+// ── 個股卡片 ──────────────────────────────────────────────────
+function renderStockCards(stocks) {
+  const container = document.getElementById('stock-cards');
+  container.innerHTML = stocks.map(s => {
+    const up    = s.pnl >= 0;
+    const color = up ? 'var(--green)' : 'var(--red)';
+    const topBg = up
+      ? 'linear-gradient(90deg,var(--green),transparent)'
+      : 'linear-gradient(90deg,var(--red),transparent)';
+
+    const priceStr  = s.price != null ? fl(s.price, 2) : '—';
+    const changeStr = s.change != null
+      ? `<span class="${s.change >= 0 ? 'cg' : 'cr'}">${s.change >= 0 ? '▲' : '▼'} ${Math.abs(s.change).toFixed(2)}%</span>`
+      : '<span style="color:var(--muted)">— %</span>';
+    const pnlStr = `${up ? '+' : '-'}NT$${f(Math.abs(s.pnl))}`;
+    const roiStr = `${s.roi >= 0 ? '+' : ''}${fl(s.roi)}%`;
+
+    // 股利（若已抓到才顯示）
+    const annDiv = s.annualDiv != null
+      ? `NT$${Math.round(s.annualDiv).toLocaleString('zh-TW')}`
+      : '<span style="color:var(--muted)">—</span>';
+    const yld = s.divYield != null
+      ? `<span style="color:#a78bfa">${s.divYield.toFixed(2)}%</span>`
+      : '<span style="color:var(--muted)">—</span>';
+
+    // 股利報酬率 = 年化股利 ÷ 總投資額
+    const divRoi = s.annualDiv != null && s.cost > 0
+      ? (s.annualDiv / s.cost * 100).toFixed(2) + '%'
+      : '—';
+
+    return `<div class="scard">
+      <div class="scard-top" style="background:${topBg}"></div>
+      <div class="scard-name">${s.name}</div>
+      <div class="scard-code">${s.code}</div>
+      <div class="scard-price" style="color:${color}">${priceStr}</div>
+      <div class="scard-change">${changeStr}</div>
+      <div class="scard-divider"></div>
+      <div class="scard-row">
+        <span class="scard-label">損益</span>
+        <span class="scard-val ${up ? 'cg' : 'cr'}">${pnlStr}</span>
+      </div>
+      <div class="scard-row">
+        <span class="scard-label">報酬率</span>
+        <span class="scard-val ${up ? 'cg' : 'cr'}">${roiStr}</span>
+      </div>
+      <div class="scard-divider"></div>
+      <div class="scard-row">
+        <span class="scard-label">年化股利</span>
+        <span class="scard-val">${annDiv}</span>
+      </div>
+      <div class="scard-row">
+        <span class="scard-label">殖利率</span>
+        <span class="scard-val">${yld}</span>
+      </div>
+    </div>`;
+  }).join('');
+
+  const updEl = document.getElementById('stocks-updated');
+  if (updEl) updEl.textContent = 'Google Sheets';
+}
+function renderCharts(stocks) {
+  Object.values(charts).forEach(c => c && c.destroy());
+  charts = {};
+
+  // 市值圓餅圖
+  const mktTotal = stocks.reduce((a, s) => a + s.mktVal, 0);
+  document.getElementById('dv').textContent =
+    mktTotal >= 1e6 ? (mktTotal / 1e6).toFixed(1) + 'M' : f(mktTotal);
+  document.getElementById('leg').innerHTML = stocks.map((s, i) => `
+    <div class="li">
+      <div class="ld" style="background:${PAL[i % PAL.length]}"></div>
+      <span class="ln">${s.name}</span>
+      <span class="lp">${mktTotal > 0 ? (s.mktVal / mktTotal * 100).toFixed(1) + '%' : '—'}</span>
+    </div>`).join('');
+
+  charts.donut = new Chart(document.getElementById('cDonut'), {
+    type: 'doughnut',
+    data: {
+      labels: stocks.map(s => s.name),
+      datasets: [{
+        data: stocks.map(s => s.mktVal),
+        backgroundColor: stocks.map((_, i) => PAL[i % PAL.length]),
+        borderWidth: 0, hoverOffset: 8
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '70%',
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => c.label + ': NT$' + f(c.raw) } } }
+    }
+  });
+}
+
+// ── 啟動 ─────────────────────────────────────────────────────
+fetchData();
 </script>
-
 </body>
 </html>
